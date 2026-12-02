@@ -1,0 +1,32 @@
+name: Weekly E2E
+on:
+  workflow_dispatch:
+    inputs:
+      close:
+        description: Close the old weekly before following up
+        type: boolean
+        default: true
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - id: close_old_issue
+        if: ${{ inputs.close }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          YESTERDAY="$(date --date='yesterday' +'%Y-%m-%d')"
+          ISSUE_URL="$(gh search issues --repo ${{ github.repository }} --label=weekly --created "<$YESTERDAY" --state=open --json=url --jq='.[].url')"
+          echo "ISSUE_URL=$ISSUE_URL" >> "$GITHUB_OUTPUT"
+          if [ -n "$ISSUE_URL" ]; then gh issue close "$ISSUE_URL"; else echo "No issue to close"; fi
+      - id: create_issue
+        if: ${{ !inputs.close || steps.close_old_issue.outputs.ISSUE_URL != '' }}
+        uses: bpmn-io/actions/weekly-notes@a2d582bc985d7ff94c4ef75f1fd7d5324859dd22
+        with:
+          title-template: "Weekly - Week {{week}}/{{year}}"
+          template-path: ".github/ISSUE_TEMPLATE/WEEKLY_NOTE.md"
+          moderators-path: "moderators.json"
+          roles: "moderator"
